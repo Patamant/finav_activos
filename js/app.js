@@ -83,14 +83,22 @@ function previsualizar(input, imgEl) {
   });
 }
 
-/** Dibuja un código Code128 escalable dentro de un <svg>. */
-function dibujarBarras(svg, texto, opts = {}) {
-  JsBarcode(svg, texto, Object.assign({ format: 'CODE128', width: 1.6, height: 110, displayValue: true,
-    font: 'monospace', fontSize: 20, textMargin: 3, margin: 8, lineColor: '#000' }, opts));
-  const w = parseFloat(svg.getAttribute('width')), h = parseFloat(svg.getAttribute('height'));
-  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-  svg.removeAttribute('width'); svg.removeAttribute('height');
+/**
+ * Contenido del QR: SOLO un enlace a la app con un identificador aleatorio (?a=TOKEN).
+ * Leído con cualquier cámara no muestra datos del activo: abre la app y exige iniciar sesión.
+ */
+function urlApp() {
+  const u = (CFG.APP_URL || (location.origin + location.pathname)).replace(/index\.html$/, '');
+  return u.endsWith('/') ? u : u + '/';
+}
+const contenidoQR = a => `${urlApp()}?a=${a.QR_TOKEN}`;
+
+/** Dibuja un código QR (SVG escalable, corrección de errores M ≈ 15 %) dentro de un contenedor. */
+function dibujarQR(el, texto) {
+  const qr = qrcode(0, 'M');
+  qr.addData(String(texto));
+  qr.make();
+  el.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true }); // zona de silencio de 4 módulos (ISO/IEC 18004)
 }
 
 function badge(e) {
@@ -138,10 +146,10 @@ async function abrirEscaner(onCodigo) {
   $('#modal-scan').classList.remove('hidden');
   try {
     const F = window.Html5QrcodeSupportedFormats;
-    scanner = new Html5Qrcode('reader', { verbose: false, formatsToSupport: [F.CODE_128, F.QR_CODE, F.CODE_39, F.EAN_13],
+    scanner = new Html5Qrcode('reader', { verbose: false, formatsToSupport: [F.QR_CODE, F.CODE_128],
       experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
     await scanner.start({ facingMode: 'environment' },
-      { fps: 12, qrbox: (w, h) => ({ width: Math.floor(Math.min(w * 0.92, 520)), height: Math.floor(Math.min(h * 0.45, 170)) }) },
+      { fps: 12, qrbox: (w, h) => { const l = Math.floor(Math.min(w, h) * 0.7); return { width: l, height: l }; } },
       txt => { cerrarEscaner(); if (navigator.vibrate) navigator.vibrate(80); onCodigo(txt); }, () => {});
   } catch (e) { cerrarEscaner(); toast('No se pudo abrir la cámara: ' + (e.message || e), 'err'); }
 }
@@ -180,7 +188,9 @@ async function entrar() {
   $('#user-nombre').textContent = S.user.nombre; $('#user-rol').textContent = S.user.rol;
   $$('[data-roles]').forEach(el => el.classList.toggle('hidden', !el.dataset.roles.split(',').includes(S.user.rol)));
   try { await cargarCatalogos(); } catch (e) { toast(e.message, 'err'); return; }
-  if (S.user.debeCambiar) { $('#aviso-cambio').classList.remove('hidden'); nav('cuenta'); } else nav('inicio');
+  if (S.user.debeCambiar) { $('#aviso-cambio').classList.remove('hidden'); nav('cuenta'); return; }
+  const qrPend = sessionStorage.getItem('finav_qr');
+  if (qrPend) { sessionStorage.removeItem('finav_qr'); irAConsulta('?a=' + qrPend); } else nav('inicio');
 }
 async function cargarCatalogos() {
   S.cat = await api('catalogos');
@@ -297,8 +307,8 @@ async function guardarActivo(e) {
         <div><button class="btn btn-gold" id="btn-imp-uno">🖨️ Etiqueta</button> <button class="btn btn-ghost" id="btn-acta-uno">Acta de entrega</button>
         <button class="btn btn-ghost" id="btn-ver-uno">Ver ficha</button></div></div>
       <div class="ficha-codigo">${esc(a.CODIGO)}</div><p>${esc(a.DESCRIPCION)} · ${esc(ubicNombre(a.UBICACION))} · Custodio: ${esc(a.RESPONSABLE)}</p>
-      <div class="barcode-box"><svg id="bc-alta"></svg></div>`;
-    dibujarBarras($('#bc-alta'), a.TEXTO_BARRAS);
+      <div class="qr-box"><div id="qr-alta"></div><code>🔒 QR seguro · sólo se lee desde la app con sesión iniciada</code></div>`;
+    dibujarQR($('#qr-alta'), contenidoQR(a));
     $('#btn-imp-uno').onclick = () => imprimirEtiquetas([a]);
     $('#btn-acta-uno').onclick = () => actaEntrega(a, null);
     $('#btn-ver-uno').onclick = () => irAConsulta(a.CODIGO);
@@ -466,12 +476,14 @@ async function consultar(q) {
   try {
     const r = await api('consultar', { q });
     if (!r.encontrado) {
+      if (r.mensaje) { out.innerHTML = `<div class="card"><h3>⚠️ ${esc(r.mensaje)}</h3><p class="muted">La etiqueta no pertenece a este sistema o el activo fue eliminado. Informe al administrador.</p></div>`; return; }
       out.innerHTML = `<div class="card"><h3>Sin coincidencia exacta</h3><div class="table-wrap">${tabla([
         ['Código', s => esc(s.CODIGO)], ['Descripción', s => esc(s.DESCRIPCION)], ['Ubicación', s => esc(ubicNombre(s.UBICACION))], ['Estado', s => badge(s.ESTADO)]
       ], r.sugerencias, { click: true, vacio: 'No se encontraron activos.' })}</div></div>`;
       $$('tr.click', out).forEach(tr => tr.addEventListener('click', () => consultar(tr.dataset.cod)));
       return;
     }
+    $('#consulta-q').value = r.activo.CODIGO;   // muestra el código, no el identificador del QR
     renderFicha(r.activo, r.tomas, r.movimientos);
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -482,7 +494,7 @@ function renderFicha(a, tomas, movs) {
   $('#consulta-resultado').innerHTML = `
     <div class="card"><div class="ficha">
       <div><div class="ficha-foto" id="ficha-foto">${a.FOTO_ID ? 'Cargando foto…' : 'Sin fotografía'}</div>
-        <div class="barcode-box"><svg id="bc-ficha"></svg></div></div>
+        <div class="qr-box"><div id="qr-ficha"></div><code>🔒 QR seguro · ID ${esc(a.QR_TOKEN)}</code></div></div>
       <div>
         <div class="card-head"><div><div class="ficha-codigo">${esc(a.CODIGO)}</div><h3>${esc(a.DESCRIPCION)}</h3></div>
           <div>${badge(a.ESTADO)} ${vig ? badge(a.ESTADO_FISICO) : ''} ${dep.totalmenteDepreciado ? '<span class="badge badge-warn">TOTALMENTE DEPRECIADO</span>' : ''}</div></div>
@@ -525,7 +537,7 @@ function renderFicha(a, tomas, movs) {
       ['Foto', t => t.FOTO_ID ? `<button class="btn btn-ghost btn-sm" data-foto="${esc(t.FOTO_ID)}">Ver</button>` : '']
     ], tomas, { vacio: 'El activo aún no tiene tomas físicas.' })}</div></div>`;
 
-  dibujarBarras($('#bc-ficha'), a.TEXTO_BARRAS, { width: 1.4, height: 110, fontSize: 20 });
+  dibujarQR($('#qr-ficha'), contenidoQR(a));
   if (a.FOTO_ID) cargarFoto(a.FOTO_ID).then(src => { $('#ficha-foto').innerHTML = `<img src="${src}" alt="Foto del activo">`; })
     .catch(() => { $('#ficha-foto').textContent = 'No se pudo cargar la foto'; });
   $$('#consulta-resultado [data-foto]').forEach(b => b.addEventListener('click', intentar(async () =>
@@ -765,9 +777,9 @@ async function reporteMovimientos() {
 async function cargarEtiquetas() {
   S.etiquetas = await api('listarActivos', { filtros: { tipo: $('#e-tipo').value, ubicacion: $('#e-ubic').value, estado: 'ACTIVO' } });
   $('#tabla-etiquetas').innerHTML = `
-    <tr><th><input type="checkbox" id="e-todos" checked></th><th>Código</th><th>Descripción</th><th>Contenido del código de barras</th><th>Ubicación</th></tr>
+    <tr><th><input type="checkbox" id="e-todos" checked></th><th>Código</th><th>Descripción</th><th>Identificador QR</th><th>Ubicación</th></tr>
     ${S.etiquetas.map((a, i) => `<tr><td><input type="checkbox" class="e-chk" data-i="${i}" checked></td><td>${esc(a.CODIGO)}</td>
-      <td>${esc(a.DESCRIPCION)}</td><td><code>${esc(a.TEXTO_BARRAS)}</code></td><td>${esc(ubicNombre(a.UBICACION))}</td></tr>`).join('')}`;
+      <td>${esc(a.DESCRIPCION)}</td><td><code>${esc(a.QR_TOKEN)}</code></td><td>${esc(ubicNombre(a.UBICACION))}</td></tr>`).join('')}`;
   $('#e-todos').addEventListener('change', e => $$('.e-chk').forEach(c => { c.checked = e.target.checked; }));
 }
 function imprimirEtiquetas(lista) {
@@ -775,9 +787,10 @@ function imprimirEtiquetas(lista) {
   const area = $('#print-area');
   area.className = 'labels';
   area.innerHTML = lista.map((a, i) => `<div class="etiqueta">
-      <div class="et-head"><img src="assets/logo-mark.png" alt=""><span>${esc(S.cat?.empresa || CFG.EMPRESA)} · ACTIVO FIJO</span><span class="et-cod">${esc(a.CODIGO)}</span></div>
-      <svg id="et-${i}"></svg></div>`).join('');
-  lista.forEach((a, i) => dibujarBarras($(`#et-${i}`), a.TEXTO_BARRAS, { width: 2, height: 150, fontSize: 26, margin: 4 }));
+      <div class="et-qr" id="et-${i}"></div>
+      <div class="et-info"><div class="et-tit">ACTIVO FIJO</div><div class="et-cod">${esc(a.CODIGO)}</div></div>
+    </div>`).join('');
+  lista.forEach((a, i) => dibujarQR($(`#et-${i}`), contenidoQR(a)));
   setTimeout(() => window.print(), 350);
 }
 
@@ -898,6 +911,15 @@ function init() {
   formAdmin('#form-ubic', 'crearUbicacion', 'Ubicación creada');
   $('#form-password').addEventListener('submit', cambiarPassword);
 
+  // Llegada desde un QR leído con la cámara del teléfono: se guarda el identificador, se limpia la
+  // dirección y sólo después de iniciar sesión se muestra el activo. Sin sesión no se revela nada.
+  const qrToken = new URLSearchParams(location.search).get('a');
+  if (qrToken && /^[A-Za-z0-9]{8,20}$/.test(qrToken)) {
+    sessionStorage.setItem('finav_qr', qrToken);
+    history.replaceState(null, '', location.pathname);
+    $('#login-error').textContent = '';
+    $('#login-aviso').textContent = '🔒 Inicie sesión para ver la información del activo escaneado.';
+  }
   if (S.token && S.user) entrar(); else $('#login').classList.remove('hidden');
 }
 document.addEventListener('DOMContentLoaded', init);
