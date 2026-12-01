@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FINAV · Activos Fijos Cafetería</title>
+  <link rel="icon" href="assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+<body>
+
+<!-- ============================== LOGIN ============================== -->
+<section id="login" class="login no-print">
+  <form id="form-login" class="login-card" autocomplete="on">
+    <img src="assets/logo.png" alt="FINAV Financial Advisor" class="login-logo" />
+    <h1>Sistema de Activos Fijos</h1>
+    <p class="muted">Cafetería · Registro, custodia, toma física y depreciación</p>
+    <label>Usuario<input name="usuario" autocomplete="username" required /></label>
+    <label>Contraseña<input name="password" type="password" autocomplete="current-password" required /></label>
+    <button class="btn btn-primary btn-block" type="submit">Ingresar</button>
+    <p id="login-error" class="error"></p>
+  </form>
+</section>
+
+<!-- ============================== APP ============================== -->
+<div id="app" class="app hidden no-print">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><img src="assets/logo.png" alt="FINAV" /></div>
+    <nav>
+      <a data-view="inicio">📊 <span>Inicio</span></a>
+      <a data-view="registrar" data-roles="ADMIN,OPERADOR">➕ <span>Registrar activo</span></a>
+      <a data-view="toma">📷 <span>Toma física</span></a>
+      <a data-view="consulta">🔎 <span>Consulta</span></a>
+      <a data-view="activos">📋 <span>Inventario</span></a>
+      <a data-view="reportes">📑 <span>Reportes y actas</span></a>
+      <a data-view="etiquetas" data-roles="ADMIN,OPERADOR">🏷️ <span>Etiquetas</span></a>
+      <a data-view="admin" data-roles="ADMIN">⚙️ <span>Administración</span></a>
+      <a data-view="cuenta">👤 <span>Mi cuenta</span></a>
+    </nav>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="btn-menu" aria-label="Menú">☰</button>
+      <h2 id="titulo-vista">Inicio</h2>
+      <div class="user-box">
+        <span id="user-nombre"></span><span id="user-rol" class="badge"></span>
+        <button class="btn btn-ghost btn-sm" id="btn-salir">Salir</button>
+      </div>
+    </header>
+
+    <main class="content">
+
+      <!-- INICIO -->
+      <section class="view" id="v-inicio">
+        <div id="dash-camp"></div>
+        <div class="kpis" id="kpis"></div>
+        <div class="grid-2">
+          <div class="card"><h3>Activos por tipo (costo histórico)</h3><div id="dash-tipos"></div></div>
+          <div class="card"><h3>Novedades de toma física</h3><div id="dash-novedades"></div></div>
+        </div>
+      </section>
+
+      <!-- REGISTRAR -->
+      <section class="view" id="v-registrar">
+        <div id="aviso-sobrante" class="alert hidden"></div>
+        <form id="form-activo" class="card">
+          <div class="card-head">
+            <h3>Alta de activo fijo</h3>
+            <span class="code-preview">Código a asignar: <b id="codigo-previo">—</b></span>
+          </div>
+          <input type="hidden" name="idSobrante" />
+          <h4 class="sec">Identificación</h4>
+          <div class="form-grid">
+            <label>Tipo de activo *<select name="codigoTipo" id="sel-tipo" required></select></label>
+            <label class="span-2">Descripción *<input name="descripcion" maxlength="150" required placeholder="Ej. Máquina espresso 2 grupos" /></label>
+            <label>Marca<input name="marca" /></label>
+            <label>Modelo<input name="modelo" /></label>
+            <label>Serie<input name="serie" /></label>
+          </div>
+          <h4 class="sec">Custodia</h4>
+          <div class="form-grid">
+            <label>Ubicación *<select name="ubicacion" class="sel-ubic" required></select></label>
+            <label>Responsable / custodio *<input name="responsable" required /></label>
+            <label>Estado físico<select name="estadoFisico" class="sel-estado"></select></label>
+          </div>
+          <h4 class="sec">Datos contables (NIC 16)</h4>
+          <div class="form-grid">
+            <label>Proveedor<input name="proveedor" /></label>
+            <label>N.º factura / documento<input name="numFactura" placeholder="001-001-000000123" /></label>
+            <label>Fecha de adquisición *<input name="fechaAdquisicion" type="date" required /></label>
+            <label>Fecha inicio de uso<input name="fechaInicioUso" type="date" title="Inicio de la depreciación. Si se deja vacío se usa la fecha de adquisición." /></label>
+            <label>Costo de adquisición (USD, sin IVA) *<input name="valorAdquisicion" type="number" min="0.01" step="0.01" required /></label>
+            <label>Valor residual (USD)<input name="valorResidual" type="number" min="0" step="0.01" value="0" /></label>
+            <label>Vida útil (años)<input name="vidaUtil" id="inp-vida" type="number" min="1" step="1" /></label>
+            <label class="span-2 muted small" id="info-dep">Depreciación mensual estimada: —</label>
+          </div>
+          <div class="form-grid">
+            <label class="span-3">Observaciones<textarea name="observaciones" rows="2"></textarea></label>
+            <label class="span-3">Fotografía (opcional en el alta; obligatoria en la toma física)
+              <input type="file" accept="image/*" capture="environment" id="foto-alta" />
+            </label>
+            <img id="prev-alta" class="foto-prev hidden" alt="Vista previa" />
+          </div>
+          <div class="actions"><button class="btn btn-primary" type="submit">Guardar y codificar</button></div>
+        </form>
+        <div id="resultado-alta" class="card hidden"></div>
+      </section>
+
+      <!-- TOMA FÍSICA -->
+      <section class="view" id="v-toma">
+        <div id="toma-campania"></div>
+        <div id="toma-trabajo" class="hidden">
+          <div class="card">
+            <div class="card-head">
+              <h3>Conteo</h3>
+              <span class="badge badge-gold">Registrados por usted en esta sesión: <b id="toma-contador">0</b></span>
+            </div>
+            <div class="scan-row">
+              <input id="toma-codigo" placeholder="Escanee con lector o escriba el código (CAF-EQC-0001)" autocomplete="off" />
+              <button class="btn btn-primary" id="btn-toma-buscar">Buscar</button>
+              <button class="btn btn-gold" id="btn-toma-camara">📷 Escanear</button>
+              <button class="btn btn-ghost" id="btn-sobrante">➕ Bien sin etiqueta (sobrante)</button>
+            </div>
+          </div>
+          <form id="form-toma" class="card hidden">
+            <div id="toma-activo"></div>
+            <div class="form-grid">
+              <label>Ubicación donde se encontró *<select name="ubicacionEncontrada" class="sel-ubic" required></select></label>
+              <label>Estado físico *<select name="estadoFisico" class="sel-estado" required></select></label>
+              <label class="span-3">Observaciones<textarea name="observaciones" rows="2"></textarea></label>
+              <label class="span-3 req-foto">📸 Fotografía del activo (OBLIGATORIA)
+                <input type="file" accept="image/*" capture="environment" id="foto-toma" required />
+              </label>
+              <img id="prev-toma" class="foto-prev hidden" alt="Vista previa" />
+            </div>
+            <div class="actions">
+              <button type="button" class="btn btn-ghost" id="btn-toma-cancelar">Cancelar</button>
+              <button class="btn btn-primary" type="submit">Registrar conteo</button>
+            </div>
+          </form>
+          <div class="card">
+            <div class="card-head"><h3>Pendientes por contar</h3><button class="btn btn-ghost btn-sm" id="btn-pendientes">Actualizar</button></div>
+            <div class="table-wrap" id="toma-pendientes"><p class="muted">Pulse “Actualizar” para ver los activos del alcance que aún no se han contado.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONSULTA -->
+      <section class="view" id="v-consulta">
+        <div class="card">
+          <h3>Consulta de activo</h3>
+          <div class="scan-row">
+            <input id="consulta-q" placeholder="Código, lectura del código de barras, serie o descripción" autocomplete="off" />
+            <button class="btn btn-primary" id="btn-consultar">Consultar</button>
+            <button class="btn btn-gold" id="btn-consulta-camara">📷 Escanear</button>
+          </div>
+        </div>
+        <div id="consulta-resultado"></div>
+      </section>
+
+      <!-- INVENTARIO -->
+      <section class="view" id="v-activos">
+        <div class="card">
+          <div class="filters">
+            <input id="f-texto" placeholder="Buscar texto…" />
+            <select id="f-tipo" class="sel-tipo-filtro"></select>
+            <select id="f-ubic" class="sel-ubic-filtro"></select>
+            <select id="f-estado">
+              <option value="ACTIVO">Vigentes</option><option value="DADO DE BAJA">Dados de baja</option><option value="">Todos</option>
+            </select>
+            <button class="btn btn-primary" id="btn-filtrar">Filtrar</button>
+            <button class="btn btn-ghost" id="btn-csv">⬇ CSV</button>
+            <button class="btn btn-ghost" id="btn-imp-inv">🖨️ Imprimir</button>
+          </div>
+          <div class="table-wrap"><div id="tabla-activos"></div></div>
+        </div>
+      </section>
+
+      <!-- REPORTES -->
+      <section class="view" id="v-reportes">
+        <div class="tabs" data-group="rep">
+          <button class="tab active" data-tab="r-tomas">Actas de toma física</button>
+          <button class="tab" data-tab="r-dep">Depreciación mensual</button>
+          <button class="tab" data-tab="r-mov">Movimientos (kardex)</button>
+        </div>
+        <div class="tab-panel" id="r-tomas"><div class="card table-wrap" id="lista-campanias"></div><div id="acta-vista"></div></div>
+        <div class="tab-panel hidden" id="r-dep">
+          <div class="card filters">
+            <label class="inline">Mes de cierre <input type="month" id="rep-mes" /></label>
+            <button class="btn btn-primary" id="btn-rep-dep">Generar</button>
+            <button class="btn btn-ghost" id="btn-rep-dep-csv">⬇ CSV</button>
+            <button class="btn btn-ghost" id="btn-rep-dep-imp">🖨️ Imprimir</button>
+          </div>
+          <div id="rep-dep"></div>
+        </div>
+        <div class="tab-panel hidden" id="r-mov">
+          <div class="card filters">
+            <label class="inline">Desde <input type="date" id="mov-desde" /></label>
+            <label class="inline">Hasta <input type="date" id="mov-hasta" /></label>
+            <select id="mov-tipo"><option value="">Todos los movimientos</option><option>ALTA</option><option>TRASLADO</option><option>CAMBIO DE CUSTODIO</option><option>AJUSTE DE VALOR</option><option>BAJA</option></select>
+            <button class="btn btn-primary" id="btn-rep-mov">Generar</button>
+            <button class="btn btn-ghost" id="btn-rep-mov-csv">⬇ CSV</button>
+            <button class="btn btn-ghost" id="btn-rep-mov-imp">🖨️ Imprimir</button>
+          </div>
+          <div id="rep-mov"></div>
+        </div>
+      </section>
+
+      <!-- ETIQUETAS -->
+      <section class="view" id="v-etiquetas">
+        <div class="card">
+          <h3>Impresión de etiquetas con código de barras</h3>
+          <p class="muted">Cada código de barras (Code 128) contiene el código y la descripción del activo. Etiqueta de 100 × 38 mm. Imprima a escala 100 %.</p>
+          <div class="filters">
+            <select id="e-tipo" class="sel-tipo-filtro"></select>
+            <select id="e-ubic" class="sel-ubic-filtro"></select>
+            <button class="btn btn-primary" id="btn-e-cargar">Cargar activos</button>
+            <button class="btn btn-gold" id="btn-e-imprimir">🖨️ Imprimir seleccionados</button>
+          </div>
+          <div class="table-wrap"><table id="tabla-etiquetas"></table></div>
+        </div>
+      </section>
+
+      <!-- ADMINISTRACIÓN -->
+      <section class="view" id="v-admin">
+        <div class="tabs" data-group="adm">
+          <button class="tab active" data-tab="t-usuarios">Usuarios</button>
+          <button class="tab" data-tab="t-tipos">Tipos de activo y cuentas</button>
+          <button class="tab" data-tab="t-ubic">Ubicaciones</button>
+          <button class="tab" data-tab="t-sistema">Sistema y bitácora</button>
+        </div>
+        <div class="tab-panel" id="t-usuarios">
+          <form id="form-usuario" class="card form-inline">
+            <input name="usuario" placeholder="usuario" required />
+            <input name="nombre" placeholder="Nombre completo" required />
+            <select name="rol"><option>OPERADOR</option><option>CONSULTA</option><option>ADMIN</option></select>
+            <input name="password" type="password" placeholder="Contraseña temporal" required />
+            <button class="btn btn-primary">Crear usuario</button>
+          </form>
+          <div class="card table-wrap"><div id="tabla-usuarios"></div></div>
+        </div>
+        <div class="tab-panel hidden" id="t-tipos">
+          <form id="form-tipo" class="card form-inline">
+            <input name="codigo" placeholder="Código (3 letras)" maxlength="3" required />
+            <input name="descripcion" placeholder="Descripción" required />
+            <input name="cuenta" placeholder="Cta. activo" required />
+            <input name="cuentaDep" placeholder="Cta. dep. acumulada" required />
+            <input name="cuentaGasto" placeholder="Cta. gasto depreciación" required />
+            <input name="vidaUtil" type="number" min="1" placeholder="Vida útil (años)" required />
+            <button class="btn btn-primary">Crear tipo</button>
+          </form>
+          <div class="card table-wrap"><div id="tabla-tipos"></div></div>
+        </div>
+        <div class="tab-panel hidden" id="t-ubic">
+          <form id="form-ubic" class="card form-inline">
+            <input name="codigo" placeholder="Código" maxlength="6" required />
+            <input name="descripcion" placeholder="Descripción" required />
+            <button class="btn btn-primary">Crear ubicación</button>
+          </form>
+          <div class="card table-wrap"><div id="tabla-ubic"></div></div>
+        </div>
+        <div class="tab-panel hidden" id="t-sistema"><div class="card" id="info-sistema"></div></div>
+      </section>
+
+      <!-- MI CUENTA -->
+      <section class="view" id="v-cuenta">
+        <form id="form-password" class="card narrow">
+          <h3>Cambiar contraseña</h3>
+          <p id="aviso-cambio" class="alert hidden">Por seguridad debe cambiar su contraseña inicial.</p>
+          <label>Contraseña actual<input name="actual" type="password" required autocomplete="current-password" /></label>
+          <label>Nueva contraseña (mín. 8, letras y números)<input name="nueva" type="password" required autocomplete="new-password" /></label>
+          <label>Confirmar nueva contraseña<input name="confirmar" type="password" required autocomplete="new-password" /></label>
+          <button class="btn btn-primary">Actualizar</button>
+        </form>
+      </section>
+
+    </main>
+    <footer class="footer">FINAV · Financial Advisor — Sistema de Activos Fijos</footer>
+  </div>
+</div>
+
+<!-- Modal escáner -->
+<div id="modal-scan" class="modal hidden no-print">
+  <div class="modal-box">
+    <div class="card-head"><h3>Escanear código</h3><button class="icon-btn" id="btn-scan-cerrar">✕</button></div>
+    <div id="reader"></div>
+    <p class="muted">Apunte la cámara al código de barras de la etiqueta.</p>
+  </div>
+</div>
+
+<!-- Modal genérico -->
+<div id="modal" class="modal hidden no-print">
+  <div class="modal-box modal-lg">
+    <div class="card-head"><h3 id="modal-titulo"></h3><button class="icon-btn" id="btn-modal-cerrar">✕</button></div>
+    <div id="modal-cuerpo"></div>
+  </div>
+</div>
+
+<div id="loader" class="loader hidden no-print"><div class="spinner"></div></div>
+<div id="toast" class="toast no-print"></div>
+
+<!-- Área de impresión (etiquetas, actas y reportes) -->
+<div id="print-area"></div>
+
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
