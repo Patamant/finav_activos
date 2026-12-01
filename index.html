@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
-  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 </head>
 <body>
@@ -18,10 +18,11 @@
   <form id="form-login" class="login-card" autocomplete="on">
     <img src="assets/logo.png" alt="FINAV Financial Advisor" class="login-logo" />
     <h1>Sistema de Activos Fijos</h1>
-    <p class="muted">Registro y Administración</p>
+    <p class="muted">Registro y Gestión</p>
     <label>Usuario<input name="usuario" autocomplete="username" required /></label>
     <label>Contraseña<input name="password" type="password" autocomplete="current-password" required /></label>
     <button class="btn btn-primary btn-block" type="submit">Ingresar</button>
+    <p id="login-aviso" class="muted small"></p>
     <p id="login-error" class="error"></p>
   </form>
 </section>
@@ -155,7 +156,7 @@
         <div class="card">
           <h3>Consulta de activo</h3>
           <div class="scan-row">
-            <input id="consulta-q" placeholder="Código, lectura del código de barras, serie o descripción" autocomplete="off" />
+            <input id="consulta-q" placeholder="Código, lectura del QR, serie o descripción" autocomplete="off" />
             <button class="btn btn-primary" id="btn-consultar">Consultar</button>
             <button class="btn btn-gold" id="btn-consulta-camara">📷 Escanear</button>
           </div>
@@ -214,8 +215,8 @@
       <!-- ETIQUETAS -->
       <section class="view" id="v-etiquetas">
         <div class="card">
-          <h3>Impresión de etiquetas con código de barras</h3>
-          <p class="muted">Cada código de barras (Code 128) contiene el código y la descripción del activo. Etiqueta de 100 × 38 mm. Imprima a escala 100 %.</p>
+          <h3>Impresión de etiquetas con código QR</h3>
+          <p class="muted">La etiqueta muestra sólo el QR, “ACTIVO FIJO” y el código. El QR contiene un enlace con un identificador aleatorio: leído fuera de la app no revela información y exige iniciar sesión. Formato de etiqueta 63,5 × 38,1 mm, 21 por hoja A4 (3 × 7, tipo Avery L7160 / J8160). Imprima a escala 100 % («Tamaño real»), sin márgenes adicionales.</p>
           <div class="filters">
             <select id="e-tipo" class="sel-tipo-filtro"></select>
             <select id="e-ubic" class="sel-ubic-filtro"></select>
@@ -287,9 +288,9 @@
 <!-- Modal escáner -->
 <div id="modal-scan" class="modal hidden no-print">
   <div class="modal-box">
-    <div class="card-head"><h3>Escanear código</h3><button class="icon-btn" id="btn-scan-cerrar">✕</button></div>
+    <div class="card-head"><h3>Escanear código QR</h3><button class="icon-btn" id="btn-scan-cerrar">✕</button></div>
     <div id="reader"></div>
-    <p class="muted">Apunte la cámara al código de barras de la etiqueta.</p>
+    <p class="muted">Apunte la cámara al código QR de la etiqueta.</p>
   </div>
 </div>
 
